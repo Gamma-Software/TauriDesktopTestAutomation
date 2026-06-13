@@ -1,4 +1,4 @@
-// TauriDesktopTestAutomation — local server bridging the browser UI to the macOS accessibility
+// Encore — local server bridging the browser UI to the macOS accessibility
 // tree via osascript (JXA). No dependencies, Node 18+.
 //
 // Endpoints:
@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT || 4477);
 // ---------------------------------------------------------------- osascript
 function jxa(script, timeoutMs = 120000) {
   return new Promise((resolve, reject) => {
-    const tmp = path.join(os.tmpdir(), `tdta-${process.pid}-${Math.random().toString(36).slice(2)}.js`);
+    const tmp = path.join(os.tmpdir(), `encore-${process.pid}-${Math.random().toString(36).slice(2)}.js`);
     writeFile(tmp, script, 'utf8')
       .then(() => {
         execFile('osascript', ['-l', 'JavaScript', tmp],
@@ -222,7 +222,7 @@ function runnerScript(proc, win, steps) {
 async function screenshot(proc, win) {
   const bounds = JSON.parse(await jxa(boundsScript(proc, win)));
   if (bounds.error) throw new Error(bounds.error);
-  const tmp = path.join(os.tmpdir(), `tdta-shot-${Date.now()}.png`);
+  const tmp = path.join(os.tmpdir(), `encore-shot-${Date.now()}.png`);
   await new Promise((res, rej) =>
     execFile('screencapture', ['-x', '-R', `${bounds.x},${bounds.y},${bounds.w},${bounds.h}`, tmp],
       e => (e ? rej(new Error('screencapture failed — grant Screen Recording permission?')) : res())));
@@ -286,6 +286,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`TauriDesktopTestAutomation → http://localhost:${PORT}`);
+  console.log(`Encore → http://localhost:${PORT}`);
   console.log('Grant Accessibility permission to your terminal/node if the tree comes back empty.');
 });

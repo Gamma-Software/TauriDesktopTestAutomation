@@ -1,10 +1,16 @@
-# TauriDesktopTestAutomation
+# Encore
 
-Maestro-style UI test studio for **Tauri / native macOS apps**, driven entirely
-through the **accessibility (AX) tree** — no pixel coordinates, no flaky
-offsets. Tauri/Electron/WKWebView apps expose their whole DOM in AX (links,
-buttons, fields), so tests target elements by **role + name/label**, exactly
-like Maestro targets by id/text.
+Maestro-style UI test studio for **native macOS apps** — AppKit, Tauri,
+Electron, Catalyst, anything — driven entirely through the **accessibility
+(AX) tree**. No pixel coordinates, no flaky offsets. Any app that ships AX
+metadata (and most do — it's what VoiceOver uses) exposes its controls as
+links, buttons and fields, so tests target elements by **role + name/label**,
+exactly like Maestro targets by id/text. Webview-based apps (Tauri/Electron)
+expose their whole DOM this way too.
+
+> The name: running a flow *replays* the actions a user performed — an **encore**
+> of the performance. Built originally to test a Tauri app, but the AX approach
+> is framework-agnostic.
 
 ```
 ┌─ Window ───────────────┐ ┌─ Inspector ──────┐ ┌─ Flow ───────────────┐
@@ -69,7 +75,7 @@ A failing step stops the flow (Maestro-like) unless `optional: true`.
 ## Roadmap (post-proto)
 
 - Record mode: poll AX focus/value changes → auto-generate steps.
-- CLI runner (`tdta run flow.yaml`) for CI on a Mac runner.
+- CLI runner (`encore run flow.yaml`) for CI on a Mac runner.
 - Native YAML import; multi-window; per-step screenshots in reports.
 - Package as a Tauri app itself (dogfooding) or expose as an MCP server so
   agents can author/run flows directly.

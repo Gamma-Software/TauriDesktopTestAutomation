@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tauri Desktop Test Automation</title>
+<title>Encore — macOS UI test studio</title>
 <style>
   :root {
     --bg: #0f1216; --panel: #171c23; --panel2: #1d242e; --border: #2a3340;
@@ -56,7 +56,7 @@
 </head>
 <body>
 <header>
-  <h1>Tauri Desktop Test Automation <span>— Maestro-style studio for Tauri / native macOS apps</span></h1>
+  <h1>Encore <span>— Maestro-style UI test studio for native macOS apps</span></h1>
   <select id="appSel" title="Running app / window"></select>
   <button id="refreshApps" title="Refresh app list">↻</button>
   <button id="loadTree" class="primary">Load tree</button>
@@ -328,7 +328,7 @@ function download(name, text, mime) {
   a.download = name; a.click();
 }
 function toYaml() {
-  let y = `# TauriDesktopTestAutomation flow\napp: ${JSON.stringify(procName || '')}\nsteps:\n`;
+  let y = `# Encore flow\napp: ${JSON.stringify(procName || '')}\nsteps:\n`;
   steps.forEach(s => {
     y += `  - ${s.type}:\n`;
     const o = { ...s }; delete o.type;

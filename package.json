@@ -1,7 +1,7 @@
 {
-  "name": "tauri-desktop-test-automation",
+  "name": "encore",
   "version": "0.1.0",
-  "description": "Maestro-like UI test automation for Tauri / native macOS apps, driven through the accessibility (AX) tree",
+  "description": "Encore — Maestro-style UI test automation for native macOS apps (Tauri, Electron, AppKit…), driven through the accessibility (AX) tree",
   "type": "module",
   "scripts": {
     "start": "node server.mjs"

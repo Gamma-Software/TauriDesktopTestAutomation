@@ -4,10 +4,10 @@
   "steps": [
     { "type": "tapOn", "selector": { "role": "AXLink", "name": "Schedules" } },
     { "type": "tapOn", "selector": { "role": "AXButton", "name": "New Schedule" } },
-    { "type": "fill", "label": "Schedule Name", "role": "AXTextField", "text": "TDTA flow test" },
+    { "type": "fill", "label": "Schedule Name", "role": "AXTextField", "text": "Encore flow test" },
     { "type": "fill", "label": "Task title", "role": "AXTextField", "text": "Task created by flow" },
-    { "type": "fill", "label": "Description", "role": "AXTextArea", "text": "Filled by TDTA example flow" },
-    { "type": "assertValue", "label": "Schedule Name", "role": "AXTextField", "equals": "TDTA flow test" },
+    { "type": "fill", "label": "Description", "role": "AXTextArea", "text": "Filled by Encore example flow" },
+    { "type": "assertValue", "label": "Schedule Name", "role": "AXTextField", "equals": "Encore flow test" },
     { "type": "assertVisible", "selector": { "role": "AXButton", "name": "Create" } },
     { "type": "tapOn", "selector": { "role": "AXButton", "name": "Cancel" } }
   ]
