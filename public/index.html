@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tauri Desktop Test Automation</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171c23; --panel2: #1d242e; --border: #2a3340;
+    --fg: #d7dde6; --dim: #7b8794; --accent: #4da3ff; --ok: #3fd68f; --err: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 -apple-system, "SF Pro", sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 10px 0 0; color: var(--accent); }
+  header h1 span { color: var(--dim); font-weight: 400; font-size: 11px; }
+  select, input[type=text], input[type=search] { background: var(--panel2); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+  button { background: var(--panel2); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 600; }
+  label.chk { color: var(--dim); font-size: 12px; display: flex; gap: 4px; align-items: center; }
+  main { flex: 1; display: grid; grid-template-columns: 1.25fr 0.9fr 1fr; gap: 1px; background: var(--border); min-height: 0; }
+  section { background: var(--bg); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0; padding: 8px 12px 4px; }
+  /* left: screenshot + tree */
+  #shotWrap { position: relative; margin: 8px 12px; overflow: auto; max-height: 42%; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); flex: none; }
+  #shotWrap:empty, #shotWrap.empty { display: flex; align-items: center; justify-content: center; min-height: 90px; color: var(--dim); font-size: 12px; }
+  #shotInner { position: relative; }
+  #shot { display: block; width: 100%; }
+  .box { position: absolute; border: 1px solid rgba(77,163,255,.65); border-radius: 3px; cursor: pointer; }
+  .box:hover { background: rgba(77,163,255,.18); }
+  .box.selbox { border: 2px solid var(--ok); background: rgba(63,214,143,.15); }
+  #tree { flex: 1; overflow: auto; margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 6px 0; }
+  .trow { padding: 1px 8px; cursor: pointer; white-space: nowrap; font: 11.5px/1.5 "SF Mono", ui-monospace, monospace; color: var(--fg); }
+  .trow:hover { background: var(--panel2); }
+  .trow.selected { background: rgba(77,163,255,.18); }
+  .trow .role { color: var(--accent); }
+  .trow .val { color: var(--dim); }
+  /* middle: inspector */
+  #detail { padding: 4px 12px; overflow: auto; }
+  #detail table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #detail td { padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  #detail td:first-child { color: var(--dim); width: 70px; }
+  #detail pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 11px; overflow: auto; }
+  #actions { padding: 8px 12px; display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--border); }
+  /* right: flow */
+  #steps { flex: 1; overflow: auto; margin: 4px 12px; }
+  .step { display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; margin-bottom: 4px; font: 11.5px "SF Mono", ui-monospace, monospace; }
+  .step .st { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step .res { width: 16px; text-align: center; }
+  .step .res.ok { color: var(--ok); } .step .res.ko { color: var(--err); }
+  .step button { padding: 1px 5px; font-size: 11px; }
+  .bar { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; border-top: 1px solid var(--border); }
+  #runOut { margin: 0 12px 12px; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; font: 11px "SF Mono", ui-monospace, monospace; white-space: pre-wrap; max-height: 160px; overflow: auto; color: var(--dim); }
+  .hint { color: var(--dim); padding: 8px 12px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tauri Desktop Test Automation <span>— Maestro-style studio for Tauri / native macOS apps</span></h1>
+  <select id="appSel" title="Running app / window"></select>
+  <button id="refreshApps" title="Refresh app list">↻</button>
+  <button id="loadTree" class="primary">Load tree</button>
+  <button id="shotBtn" title="Raises the app, captures its window, overlays clickable element boxes">📸 Capture</button>
+  <label class="chk"><input type="checkbox" id="interactiveOnly" checked> interactive only</label>
+  <input type="search" id="search" placeholder="filter tree…">
+</header>
+<main>
+  <section>
+    <h2>Window — screenshot &amp; AX tree</h2>
+    <div id="shotWrap" class="empty">📸 Capture to see clickable element boxes</div>
+    <div id="tree"><div class="hint">Pick an app → Load tree</div></div>
+  </section>
+  <section>
+    <h2>Inspector</h2>
+    <div id="detail"><div class="hint">Select an element (tree or screenshot box) to inspect it and add steps.</div></div>
+    <div id="actions"></div>
+  </section>
+  <section>
+    <h2>Flow</h2>
+    <div id="steps"><div class="hint">No steps yet. Inspect an element, then “+ Tap” / “+ Fill”…</div></div>
+    <div class="bar">
+      <button id="runBtn" class="primary">▶ Run</button>
+      <button id="yamlBtn">Export YAML</button>
+      <button id="saveBtn">Save JSON</button>
+      <button id="loadBtn">Load</button>
+      <input type="file" id="loadFile" accept=".json" hidden>
+      <button id="exampleBtn">Example</button>
+      <button id="waitBtn">+ Wait</button>
+      <button id="clearBtn">✕ Clear</button>
+    </div>
+    <pre id="runOut">Flow results appear here.</pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let flat = [], byId = {}, sel = null, steps = [], results = [];
+let procName = null, winIdx = 0, shotMeta = null;
+
+async function api(p, opts) {
+  const r = await fetch(p, opts);
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+const toast = msg => { $('runOut').textContent = msg; };
+
+// ---------------- apps ----------------
+async function loadApps() {
+  const apps = await api('/api/apps');
+  const s = $('appSel');
+  const cur = s.value;
+  s.innerHTML = '';
+  apps.forEach(a => a.windows.forEach((w, i) => {
+    const o = document.createElement('option');
+    o.value = JSON.stringify([a.proc, i]);
+    o.textContent = `${a.proc} — ${w}`;
+    s.appendChild(o);
+  }));
+  if (cur) s.value = cur;
+}
+
+// ---------------- tree ----------------
+async function loadTree() {
+  const v = $('appSel').value;
+  if (!v) return toast('No app selected.');
+  [procName, winIdx] = JSON.parse(v);
+  toast('⏳ dumping AX tree of "' + procName + '"…');
+  const j = await api(`/api/tree?proc=${encodeURIComponent(procName)}&win=${winIdx}`);
+  flat = []; byId = {}; sel = null;
+  (function walk(n) {
+    if (!n) return;
+    n.id = n.path.join('.');
+    flat.push(n); byId[n.id] = n;
+    n.children.forEach(walk);
+  })(j.tree);
+  toast(`Tree loaded — ${j.count} elements.`);
+  renderTree(); renderBoxes(); renderDetail();
+}
+
+function nodeLabel(n) {
+  return `${n.role} ${n.name || n.desc || ''} ${n.value || ''}`;
+}
+
+function renderTree() {
+  const q = $('search').value.toLowerCase();
+  const c = $('tree'); c.innerHTML = '';
+  flat.forEach(n => {
+    if (q && !nodeLabel(n).toLowerCase().includes(q)) return;
+    const d = document.createElement('div');
+    d.className = 'trow' + (sel === n ? ' selected' : '');
+    d.style.paddingLeft = (n.path.length * 10 + 8) + 'px';
+    d.innerHTML = `<span class="role">${esc(n.role.replace(/^AX/, ''))}</span> ${esc(n.name || n.desc || '')}` +
+      (n.value ? ` <span class="val">· ${esc(String(n.value).slice(0, 40))}</span>` : '');
+    d.onclick = () => select(n);
+    c.appendChild(d);
+  });
+  if (!c.children.length) c.innerHTML = '<div class="hint">No matching element.</div>';
+}
+
+// ---------------- selection / inspector ----------------
+function clientMatches(n, s) {
+  if (s.role && n.role !== s.role) return false;
+  if (s.name !== undefined && n.name !== s.name && n.desc !== s.name) return false;
+  if (s.nameContains) {
+    const hay = [n.name, n.desc, n.value].filter(Boolean).join(' ');
+    if (!hay.includes(s.nameContains)) return false;
+  }
+  return true;
+}
+function suggestSelector(n) {
+  const s = { role: n.role };
+  if (n.name) s.name = n.name;
+  else if (n.desc) s.name = n.desc;
+  else if (n.value) s.nameContains = String(n.value).slice(0, 30);
+  const m = flat.filter(x => clientMatches(x, s));
+  if (m.length > 1) s.index = m.indexOf(n);
+  return s;
+}
+// nearest preceding meaningful static text = the field's label
+function nearestLabel(n) {
+  const i = flat.indexOf(n);
+  for (let k = i - 1; k > i - 15 && k >= 0; k--) {
+    const m = flat[k];
+    if (m.role === 'AXStaticText' && m.value && m.value.trim().length > 2 && !/^[*()\s]+$/.test(m.value.trim()))
+      return m.value.replace(/\s*\*\s*$/, '').trim();
+  }
+  return null;
+}
+
+function select(n) {
+  sel = n;
+  renderTree(); renderBoxes(); renderDetail();
+}
+
+function renderDetail() {
+  const d = $('detail'), a = $('actions');
+  if (!sel) { d.innerHTML = '<div class="hint">Select an element (tree or screenshot box).</div>'; a.innerHTML = ''; return; }
+  const selr = suggestSelector(sel);
+  const lbl = nearestLabel(sel);
+  d.innerHTML = `<table>
+    <tr><td>role</td><td>${esc(sel.role)}</td></tr>
+    <tr><td>name</td><td>${esc(sel.name ?? '—')}</td></tr>
+    <tr><td>desc</td><td>${esc(sel.desc ?? '—')}</td></tr>
+    <tr><td>value</td><td>${esc(sel.value ?? '—')}</td></tr>
+    <tr><td>pos</td><td>${sel.pos ? sel.pos.join(', ') : '—'}</td></tr>
+    <tr><td>size</td><td>${sel.size ? sel.size.join(' × ') : '—'}</td></tr>
+    <tr><td>label</td><td>${esc(lbl ?? '—')} <span style="color:var(--dim)">(nearest preceding text)</span></td></tr>
+  </table>
+  <pre>selector: ${esc(JSON.stringify(selr))}</pre>`;
+  const isField = /TextField|TextArea|ComboBox/.test(sel.role);
+  a.innerHTML = '';
+  const mk = (txt, fn, primary) => {
+    const b = document.createElement('button');
+    if (primary) b.className = 'primary';
+    b.textContent = txt; b.onclick = fn; a.appendChild(b);
+  };
+  mk('+ Tap', () => { steps.push({ type: 'tapOn', selector: selr }); afterAdd(); }, true);
+  if (isField) mk('+ Fill…', () => {
+    const text = prompt('Text to type:'); if (text == null) return;
+    const st = { type: 'fill', text, role: sel.role };
+    if (lbl) st.label = lbl; else st.selector = selr;
+    steps.push(st); afterAdd();
+  }, true);
+  mk('+ Assert visible', () => { steps.push({ type: 'assertVisible', selector: selr }); afterAdd(); });
+  if (isField) mk('+ Assert value…', () => {
+    const expected = prompt('Expected value (equals):', sel.value || ''); if (expected == null) return;
+    const st = { type: 'assertValue', equals: expected, role: sel.role };
+    if (lbl) st.label = lbl; else st.selector = selr;
+    steps.push(st); afterAdd();
+  });
+}
+function afterAdd() { results = []; renderSteps(); }
+
+// ---------------- screenshot ----------------
+async function capture() {
+  if (!procName) return toast('Load a tree first.');
+  toast('📸 raising app + capturing window…');
+  const j = await api(`/api/screenshot?proc=${encodeURIComponent(procName)}&win=${winIdx}`);
+  shotMeta = j.bounds;
+  const w = $('shotWrap');
+  w.classList.remove('empty');
+  w.innerHTML = `<div id="shotInner"><img id="shot" src="data:image/png;base64,${j.png}"><div id="boxes"></div></div>`;
+  $('shot').onload = renderBoxes;
+  toast('Screenshot captured — click a box to select the element.');
+}
+function renderBoxes() {
+  const img = $('shot'), wrap = $('boxes');
+  if (!img || !wrap || !shotMeta || !flat.length) return;
+  wrap.innerHTML = '';
+  const scale = img.clientWidth / shotMeta.w;
+  const INTER = /Button|Link|TextField|TextArea|CheckBox|RadioButton|ComboBox|PopUp|Tab/;
+  const nodes = flat.filter(n => n.pos && n.size && n.size[0] > 2 && n.size[1] > 2 &&
+    (!$('interactiveOnly').checked || INTER.test(n.role)));
+  nodes.sort((a, b) => (b.size[0] * b.size[1]) - (a.size[0] * a.size[1])); // big first → small on top
+  nodes.forEach(n => {
+    const b = document.createElement('div');
+    b.className = 'box' + (sel === n ? ' selbox' : '');
+    b.style.left = ((n.pos[0] - shotMeta.x) * scale) + 'px';
+    b.style.top = ((n.pos[1] - shotMeta.y) * scale) + 'px';
+    b.style.width = (n.size[0] * scale) + 'px';
+    b.style.height = (n.size[1] * scale) + 'px';
+    b.title = `${n.role} ${n.name || n.desc || n.value || ''}`;
+    b.onclick = e => { e.stopPropagation(); select(n); };
+    wrap.appendChild(b);
+  });
+}
+
+// ---------------- flow ----------------
+function selStr(s) {
+  if (!s) return '?';
+  let t = s.role ? s.role.replace(/^AX/, '') : '*';
+  if (s.name) t += ` "${s.name}"`;
+  if (s.nameContains) t += ` ~"${s.nameContains}"`;
+  if (s.index) t += ` [${s.index}]`;
+  return t;
+}
+function stepSummary(s) {
+  switch (s.type) {
+    case 'tapOn': return `tapOn ${selStr(s.selector)}`;
+    case 'fill': return `fill ${s.label ? '[' + s.label + ']' : selStr(s.selector)} ← "${s.text}"`;
+    case 'assertVisible': return `assertVisible ${selStr(s.selector)}`;
+    case 'assertValue': return `assertValue ${s.label ? '[' + s.label + ']' : selStr(s.selector)} == "${s.equals ?? s.contains}"`;
+    case 'wait': return `wait ${s.ms}ms`;
+    default: return s.type;
+  }
+}
+function renderSteps() {
+  const c = $('steps'); c.innerHTML = '';
+  if (!steps.length) { c.innerHTML = '<div class="hint">No steps yet.</div>'; return; }
+  steps.forEach((s, i) => {
+    const r = results.find(x => x.index === i);
+    const d = document.createElement('div');
+    d.className = 'step';
+    d.innerHTML = `<span class="res ${r ? (r.ok ? 'ok' : 'ko') : ''}">${r ? (r.ok ? '✓' : '✗') : (i + 1)}</span>
+      <span class="st" title="${esc(JSON.stringify(s))}">${esc(stepSummary(s))}</span>`;
+    const mk = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; d.appendChild(b); };
+    mk('↑', () => { if (i > 0) { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; afterAdd(); } });
+    mk('↓', () => { if (i < steps.length - 1) { [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; afterAdd(); } });
+    mk('✕', () => { steps.splice(i, 1); afterAdd(); });
+    c.appendChild(d);
+  });
+}
+
+async function runFlow() {
+  if (!procName) return toast('Load a tree first.');
+  if (!steps.length) return toast('Empty flow.');
+  toast('▶ running ' + steps.length + ' step(s)… (app will come to front)');
+  results = []; renderSteps();
+  try {
+    const j = await api('/api/run', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ proc: procName, win: winIdx, steps }),
+    });
+    results = j.results;
+    renderSteps();
+    const okAll = results.every(r => r.ok) && results.length === steps.length;
+    $('runOut').textContent = (okAll ? '✅ PASS\n' : '❌ FAIL\n') +
+      results.map(r => `${r.ok ? '✓' : '✗'} #${r.index + 1} ${r.type} — ${r.info}`).join('\n');
+  } catch (e) { toast('Run error: ' + e.message); }
+}
+
+// ---------------- export / save / load ----------------
+function download(name, text, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name; a.click();
+}
+function toYaml() {
+  let y = `# TauriDesktopTestAutomation flow\napp: ${JSON.stringify(procName || '')}\nsteps:\n`;
+  steps.forEach(s => {
+    y += `  - ${s.type}:\n`;
+    const o = { ...s }; delete o.type;
+    (function emit(obj, ind) {
+      for (const [k, v] of Object.entries(obj)) {
+        if (v && typeof v === 'object') { y += `${ind}${k}:\n`; emit(v, ind + '  '); }
+        else y += `${ind}${k}: ${JSON.stringify(v)}\n`;
+      }
+    })(o, '      ');
+  });
+  return y;
+}
+
+// ---------------- wire up ----------------
+$('refreshApps').onclick = () => loadApps().catch(e => toast(e.message));
+$('loadTree').onclick = () => loadTree().catch(e => toast(e.message));
+$('shotBtn').onclick = () => capture().catch(e => toast(e.message));
+$('interactiveOnly').onchange = renderBoxes;
+$('search').oninput = renderTree;
+$('runBtn').onclick = runFlow;
+$('yamlBtn').onclick = () => steps.length ? download('flow.yaml', toYaml(), 'text/yaml') : toast('Empty flow.');
+$('saveBtn').onclick = () => steps.length ? download('flow.json', JSON.stringify({ app: procName, steps }, null, 2), 'application/json') : toast('Empty flow.');
+$('loadBtn').onclick = () => $('loadFile').click();
+$('loadFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const j = JSON.parse(await f.text());
+  steps = j.steps || []; results = [];
+  renderSteps(); toast(`Loaded ${steps.length} step(s) (app: ${j.app || '?'}).`);
+};
+$('exampleBtn').onclick = async () => {
+  const j = await api('/flows/example-myra-new-schedule.json');
+  steps = j.steps; results = [];
+  renderSteps(); toast(`Example loaded — "${j.name}" (${steps.length} steps, ends with Cancel: safe replay).`);
+};
+$('clearBtn').onclick = () => { steps = []; results = []; renderSteps(); };
+$('waitBtn').onclick = () => { const ms = +prompt('Wait ms:', '800') || 800; steps.push({ type: 'wait', ms }); afterAdd(); };
+window.addEventListener('resize', renderBoxes);
+
+loadApps().catch(e => toast('Cannot list apps — Accessibility permission missing? ' + e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "tauri-desktop-test-automation",
+  "version": "0.1.0",
+  "description": "Maestro-like UI test automation for Tauri / native macOS apps, driven through the accessibility (AX) tree",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
