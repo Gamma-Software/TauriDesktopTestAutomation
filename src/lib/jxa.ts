@@ -1,46 +1,14 @@
-// Encore — local server bridging the browser UI to the macOS accessibility
-// tree via osascript (JXA). No dependencies, Node 18+.
-//
-// Endpoints:
-//   GET  /api/apps                      → running apps + window titles
-//   GET  /api/tree?proc=X&win=0         → full AX tree of a window (JSON)
-//   GET  /api/screenshot?proc=X&win=0   → window bounds + PNG (base64)
-//   POST /api/run {proc, win, steps}    → execute a flow, per-step results
+// JXA (JavaScript for Automation) script generators. These strings are
+// executed by osascript — via the Tauri `run_jxa` command in the app, or the
+// legacy Node server's /api/jxa endpoint in the browser.
 //
 // Flows run as ONE osascript invocation (modals can close/re-render between
 // separate invocations). React/controlled inputs are filled with
 // focus + keystroke so real key events fire onChange.
 
-import http from 'node:http';
-import { execFile } from 'node:child_process';
-import { readFile, writeFile, unlink } from 'node:fs/promises';
-import path from 'node:path';
-import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import type { Step } from "./flow";
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 4477);
-
-// ---------------------------------------------------------------- osascript
-function jxa(script, timeoutMs = 120000) {
-  return new Promise((resolve, reject) => {
-    const tmp = path.join(os.tmpdir(), `encore-${process.pid}-${Math.random().toString(36).slice(2)}.js`);
-    writeFile(tmp, script, 'utf8')
-      .then(() => {
-        execFile('osascript', ['-l', 'JavaScript', tmp],
-          { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 },
-          (err, stdout, stderr) => {
-            unlink(tmp).catch(() => {});
-            if (err) reject(new Error((stderr || err.message).trim()));
-            else resolve(stdout.trim());
-          });
-      })
-      .catch(reject);
-  });
-}
-
-// Shared JXA helpers injected into every generated script.
-const JXA_HELPERS = `
+const HELPERS = `
   const se = Application("System Events");
   se.includeStandardAdditions = true;
   const safe = fn => { try { return fn(); } catch (e) { return null; } };
@@ -58,9 +26,9 @@ const JXA_HELPERS = `
   }
 `;
 
-function appsScript() {
+export function appsScript(): string {
   return `function run() {
-  ${JXA_HELPERS}
+  ${HELPERS}
   const procs = se.processes.whose({ backgroundOnly: false })();
   const out = [];
   for (let i = 0; i < procs.length; i++) {
@@ -75,9 +43,9 @@ function appsScript() {
 }`;
 }
 
-function treeScript(proc, win) {
+export function treeScript(proc: string, win: number): string {
   return `function run() {
-  ${JXA_HELPERS}
+  ${HELPERS}
   const proc = se.processes.byName(${JSON.stringify(proc)});
   const w = proc.windows[${win}];
   if (!safe(() => w.role())) return JSON.stringify({ error: "window not found" });
@@ -105,9 +73,9 @@ function treeScript(proc, win) {
 }`;
 }
 
-function boundsScript(proc, win) {
+export function boundsScript(proc: string, win: number): string {
   return `function run() {
-  ${JXA_HELPERS}
+  ${HELPERS}
   const proc = se.processes.byName(${JSON.stringify(proc)});
   proc.frontmost = true;
   delay(0.35);
@@ -118,9 +86,9 @@ function boundsScript(proc, win) {
 }`;
 }
 
-function runnerScript(proc, win, steps) {
+export function runnerScript(proc: string, win: number, steps: Step[]): string {
   return `function run() {
-  ${JXA_HELPERS}
+  ${HELPERS}
   const STEPS = ${JSON.stringify(steps)};
   const proc = se.processes.byName(${JSON.stringify(proc)});
   proc.frontmost = true;
@@ -217,75 +185,3 @@ function runnerScript(proc, win, steps) {
   return JSON.stringify({ results });
 }`;
 }
-
-// ---------------------------------------------------------------- screenshot
-async function screenshot(proc, win) {
-  const bounds = JSON.parse(await jxa(boundsScript(proc, win)));
-  if (bounds.error) throw new Error(bounds.error);
-  const tmp = path.join(os.tmpdir(), `encore-shot-${Date.now()}.png`);
-  await new Promise((res, rej) =>
-    execFile('screencapture', ['-x', '-R', `${bounds.x},${bounds.y},${bounds.w},${bounds.h}`, tmp],
-      e => (e ? rej(new Error('screencapture failed — grant Screen Recording permission?')) : res())));
-  const png = await readFile(tmp);
-  await unlink(tmp).catch(() => {});
-  return { bounds, png: png.toString('base64') };
-}
-
-// ---------------------------------------------------------------- http
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
-
-function send(res, code, body, type = 'application/json') {
-  res.writeHead(code, { 'content-type': type });
-  if (Buffer.isBuffer(body) || typeof body === 'string') res.end(body);
-  else res.end(JSON.stringify(body));
-}
-
-async function readBody(req) {
-  const chunks = [];
-  for await (const c of req) chunks.push(c);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-}
-
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://localhost:${PORT}`);
-  try {
-    if (url.pathname === '/api/apps') {
-      return send(res, 200, JSON.parse(await jxa(appsScript())));
-    }
-    if (url.pathname === '/api/tree') {
-      const proc = url.searchParams.get('proc');
-      if (!proc) return send(res, 400, { error: 'proc required' });
-      const win = Number(url.searchParams.get('win') || 0);
-      return send(res, 200, JSON.parse(await jxa(treeScript(proc, win))));
-    }
-    if (url.pathname === '/api/screenshot') {
-      const proc = url.searchParams.get('proc');
-      if (!proc) return send(res, 400, { error: 'proc required' });
-      const win = Number(url.searchParams.get('win') || 0);
-      return send(res, 200, await screenshot(proc, win));
-    }
-    if (url.pathname === '/api/run' && req.method === 'POST') {
-      const { proc, win = 0, steps = [] } = await readBody(req);
-      if (!proc || !steps.length) return send(res, 400, { error: 'proc + steps required' });
-      return send(res, 200, JSON.parse(await jxa(runnerScript(proc, win, steps), 300000)));
-    }
-    // static: / and /flows/*
-    let file = url.pathname === '/' ? '/public/index.html' : url.pathname;
-    if (!file.startsWith('/public/') && !file.startsWith('/flows/')) {
-      if (file.startsWith('/flows')) file = '/flows' + file.slice(6);
-      else file = '/public' + file;
-    }
-    const full = path.normalize(path.join(ROOT, file));
-    if (!full.startsWith(ROOT)) return send(res, 403, { error: 'forbidden' });
-    const data = await readFile(full);
-    return send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
-  } catch (e) {
-    if (e.code === 'ENOENT') return send(res, 404, { error: 'not found' });
-    return send(res, 500, { error: String(e.message || e) });
-  }
-});
-
-server.listen(PORT, () => {
-  console.log(`Encore → http://localhost:${PORT}`);
-  console.log('Grant Accessibility permission to your terminal/node if the tree comes back empty.');
-});

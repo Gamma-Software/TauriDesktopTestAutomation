@@ -1,0 +1,25 @@
+[package]
+name = "encore"
+version = "0.2.0"
+description = "Encore — UI test studio for native macOS apps, driven through the accessibility tree"
+authors = ["Valentin Rudloff"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "encore_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+wait-timeout = "0.2"
+
+[profile.release]
+strip = true
+lto = true
